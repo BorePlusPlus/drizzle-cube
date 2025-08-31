@@ -156,20 +156,27 @@ export function createTsRestCubeRouter<TSchema extends Record<string, unknown> =
         return res.status(400).json({ error: 'Validation failed' })
       }
       
-      const firstIssue = issues[0]
-      const message = firstIssue?.message || 'Invalid input'
-      const path = firstIssue?.path || []
-      
-      // Custom validation (empty query) - return message directly
-      if (path.length === 0 && firstIssue?.code === 'custom') {
-        return res.status(400).json({ error: message })
+      // Check if we have a custom validation error (empty query)
+      const customIssue = issues.find(issue => issue?.code === 'custom' && issue?.path?.length === 0)
+      if (customIssue) {
+        return res.status(400).json({ error: customIssue.message || 'Validation failed' })
       }
       
-      // Field validation - include field name
-      const fieldName = path.join('.')
-      return res.status(400).json({ 
-        error: fieldName ? `Validation failed: ${fieldName} - ${message}` : message 
-      })
+      // Collect all validation error messages
+      const errorMessages = issues
+        .map(issue => {
+          const message = issue?.message || 'Invalid input'
+          const path = issue?.path || []
+          const fieldName = path.join('.')
+          return fieldName ? `${fieldName}: ${message}` : message
+        })
+        .filter(Boolean)
+      
+      const combinedMessage = errorMessages.length > 0 
+        ? `Validation failed - ${errorMessages.join(', ')}`
+        : 'Validation failed'
+      
+      return res.status(400).json({ error: combinedMessage })
     }
   })
   

@@ -112,9 +112,7 @@ describe('ts-rest Adapter', () => {
       .expect(400)
     
     const data = response.body
-    expect(data.name).toBe('ValidationError')
-    expect(data.issues).toBeDefined()
-    expect(data.issues[0].message).toBe('Invalid input')
+    expect(data.error).toContain('Query must reference at least one cube')
   })
 
   it('should validate load endpoint queries require measures or dimensions', async () => {
@@ -124,9 +122,7 @@ describe('ts-rest Adapter', () => {
       .expect(400)
     
     const data = response.body
-    expect(data.name).toBe('ValidationError')
-    expect(data.issues).toBeDefined()
-    expect(data.issues[0].message).toBe('Invalid input')
+    expect(data.error).toContain('Query must reference at least one cube')
   })
 
   it('should accept queries with only measures', async () => {
@@ -164,5 +160,31 @@ describe('ts-rest Adapter', () => {
     
     const data = response.body
     expect(data.results).toBeDefined()
+  })
+
+  it('should provide specific error for wrong data types', async () => {
+    const response = await request(app)
+      .post('/cubejs-api/v1/load')
+      .send({
+        measures: 123  // Should be array, not number
+      })
+      .expect(400)
+    
+    const data = response.body
+    expect(data.error).toContain('Validation failed - measures:')
+    expect(data.error).toContain('expected array, received number')
+  })
+
+  it('should provide specific error for invalid array contents', async () => {
+    const response = await request(app)
+      .post('/cubejs-api/v1/load')
+      .send({
+        measures: [123]  // Should be array of strings, not numbers
+      })
+      .expect(400)
+    
+    const data = response.body
+    expect(data.error).toContain('Validation failed - measures.0:')
+    expect(data.error).toContain('expected string, received number')
   })
 })
