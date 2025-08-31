@@ -14,7 +14,7 @@ import { SemanticLayerCompiler } from '../../server'
 import type { PostgresJsDatabase } from 'drizzle-orm/postgres-js'
 import type { MySql2Database } from 'drizzle-orm/mysql2'
 import type { BetterSQLite3Database } from 'drizzle-orm/better-sqlite3'
-import { formatCubeResponse } from '../utils'
+import { formatCubeResponse, formatMetaResponse } from '../utils'
 import { cubeApiContract } from './contract'
 
 export interface TsRestAdapterOptions<TSchema extends Record<string, unknown> = Record<string, unknown>> {
@@ -89,6 +89,27 @@ export function createTsRestCubeRouter<TSchema extends Record<string, unknown> =
           status: 500,
           body: {
             error: error instanceof Error ? error.message : 'Query execution failed'
+          }
+        }
+      }
+    },
+    getMeta: async () => {
+      try {
+        // Get cached metadata
+        const metadata = semanticLayer.getMetadata()
+        
+        // Return in official Cube.js format using shared utility
+        return {
+          status: 200,
+          body: formatMetaResponse(metadata)
+        }
+        
+      } catch (error) {
+        console.error('Metadata error:', error)
+        return {
+          status: 500,
+          body: {
+            error: error instanceof Error ? error.message : 'Failed to fetch metadata'
           }
         }
       }

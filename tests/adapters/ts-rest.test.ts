@@ -78,4 +78,15 @@ describe('ts-rest Adapter', () => {
     expect(data.results[0].annotation).toBeDefined()
     expect(data.pivotQuery).toBeDefined()
   })
+
+  it('should handle GET /cubejs-api/v1/meta', async () => {
+    const response = await request(app)
+      .get('/cubejs-api/v1/meta')
+      .expect(200)
+    
+    const data = response.body
+    expect(data.cubes).toBeDefined()
+    expect(Array.isArray(data.cubes)).toBe(true)
+    expect(data.cubes[0].name).toBe('Employees')
+  })
 })

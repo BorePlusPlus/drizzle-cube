@@ -27,6 +27,15 @@ export const CubeResponseSchema = z.object({
 })
 
 /**
+ * Meta response schema - only the parts our current tests check
+ */
+export const MetaResponseSchema = z.object({
+  cubes: z.array(z.object({
+    name: z.string()
+  }))
+})
+
+/**
  * API contract for drizzle-cube - minimal for current tests
  */
 export const cubeApiContract = c.router({
@@ -39,5 +48,14 @@ export const cubeApiContract = c.router({
     },
     body: SemanticQuerySchema,
     summary: 'Execute semantic query and return data'
+  },
+  getMeta: {
+    method: 'GET' as const,
+    path: '/cubejs-api/v1/meta',
+    responses: {
+      200: MetaResponseSchema,
+      500: z.object({ error: z.string() })
+    },
+    summary: 'Get cube metadata'
   }
 })
