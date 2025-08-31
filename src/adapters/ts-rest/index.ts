@@ -18,6 +18,7 @@ import { formatCubeResponse, formatMetaResponse, formatSqlResponse } from '../ut
 import { cubeApiContract } from './contract'
 
 
+
 export interface TsRestAdapterOptions<TSchema extends Record<string, unknown> = Record<string, unknown>> {
   cubes: Cube[]
   drizzle: PostgresJsDatabase<TSchema> | MySql2Database<TSchema> | BetterSQLite3Database<TSchema> | DrizzleDatabase
@@ -86,12 +87,26 @@ export function createTsRestCubeRouter<TSchema extends Record<string, unknown> =
         
       } catch (error) {
         console.error('Query execution error:', error)
+        return createErrorResponse(500, error, 'Query execution failed')
+      }
+    },
+    executeQueryGet: async ({ query: { query }, req, res }) => {
+      try {
+        // Extract security context using user-provided function  
+        const securityContext = await extractSecurityContext(req, res)
+        
+        // Execute multi-cube query (query is already parsed and validated by Zod)
+        const result = await semanticLayer.executeMultiCubeQuery(query, securityContext)
+        
+        // Return in official Cube.js format using shared utility
         return {
-          status: 500,
-          body: {
-            error: error instanceof Error ? error.message : 'Query execution failed'
-          }
+          status: 200,
+          body: formatCubeResponse(query, result, semanticLayer)
         }
+        
+      } catch (error) {
+        console.error('GET Query execution error:', error)
+        return createErrorResponse(500, error, 'Query execution failed')
       }
     },
     getMeta: async () => {
@@ -107,12 +122,7 @@ export function createTsRestCubeRouter<TSchema extends Record<string, unknown> =
         
       } catch (error) {
         console.error('Metadata error:', error)
-        return {
-          status: 500,
-          body: {
-            error: error instanceof Error ? error.message : 'Failed to fetch metadata'
-          }
-        }
+        return createErrorResponse(500, error, 'Failed to fetch metadata')
       }
     },
     getSql: async ({ body: query, req, res }) => {
@@ -135,50 +145,60 @@ export function createTsRestCubeRouter<TSchema extends Record<string, unknown> =
         
       } catch (error) {
         console.error('SQL generation error:', error)
-        return {
-          status: 500,
-          body: {
-            error: error instanceof Error ? error.message : 'SQL generation failed'
-          }
-        }
+        return createErrorResponse(500, error, 'SQL generation failed')
       }
     }
   })
   
+  /**
+   * Create consistent error response for ts-rest endpoints
+   */
+  function createErrorResponse(status: 400 | 500, error: unknown, defaultMessage: string) {
+    return {
+      status,
+      body: {
+        error: error instanceof Error ? error.message : defaultMessage
+      }
+    }
+  }
+
   // Apply ts-rest router to Express router (with automatic Zod validation)
   createExpressEndpoints(cubeApiContract, tsRestRouter, router, {
     requestValidationErrorHandler: (err, _req, res, _next) => {
       // Extract validation error from ts-rest error structure
-      const validationError = (err as any)?.body || err
+      const validationError = (err as any)?.query || (err as any)?.body || err
       const issues = (validationError as any)?.issues
       
       if (!Array.isArray(issues) || issues.length === 0) {
         return res.status(400).json({ error: 'Validation failed' })
       }
       
-      // Check if we have a custom validation error (empty query)
-      const customIssue = issues.find(issue => issue?.code === 'custom' && issue?.path?.length === 0)
-      if (customIssue) {
-        return res.status(400).json({ error: customIssue.message || 'Validation failed' })
-      }
-      
-      // Collect all validation error messages
-      const errorMessages = issues
-        .map(issue => {
-          const message = issue?.message || 'Invalid input'
-          const path = issue?.path || []
-          const fieldName = path.join('.')
-          return fieldName ? `${fieldName}: ${message}` : message
-        })
-        .filter(Boolean)
-      
-      const combinedMessage = errorMessages.length > 0 
-        ? `Validation failed - ${errorMessages.join(', ')}`
-        : 'Validation failed'
-      
-      return res.status(400).json({ error: combinedMessage })
+      return res.status(400).json({ error: formatValidationError(issues) })
     }
   })
+
+  /**
+   * Format validation errors consistently for ts-rest responses
+   */
+  function formatValidationError(issues: any[]): string {
+    const customIssue = issues.find(issue => issue?.code === 'custom' && issue?.path?.length === 0)
+    if (customIssue) {
+      return customIssue.message || 'Validation failed'
+    }
+    
+    const errorMessages = issues
+      .map(issue => {
+        const message = issue?.message || 'Invalid input'
+        const path = issue?.path || []
+        const fieldName = path.join('.')
+        return fieldName ? `${fieldName}: ${message}` : message
+      })
+      .filter(Boolean)
+    
+    return errorMessages.length > 0 
+      ? `Validation failed - ${errorMessages.join(', ')}`
+      : 'Validation failed'
+  }
   
   return router
 }

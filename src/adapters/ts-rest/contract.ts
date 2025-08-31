@@ -71,6 +71,25 @@ export const SqlResponseSchema = z.object({
 })
 
 /**
+ * Query string schema that validates and transforms JSON string to SemanticQuery
+ */
+const QueryStringSchema = z.object({
+  query: z.string()
+    .transform((str, ctx) => {
+      try {
+        return JSON.parse(str)
+      } catch (error) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          message: "Invalid JSON in query parameter"
+        })
+        return z.NEVER
+      }
+    })
+    .pipe(SemanticQuerySchema)
+})
+
+/**
  * API contract for drizzle-cube - minimal for current tests
  */
 export const cubeApiContract = c.router({
@@ -83,6 +102,17 @@ export const cubeApiContract = c.router({
     },
     body: SemanticQuerySchema,
     summary: 'Execute semantic query and return data'
+  },
+  executeQueryGet: {
+    method: 'GET' as const,
+    path: '/cubejs-api/v1/load',
+    responses: {
+      200: CubeResponseSchema,
+      400: z.object({ error: z.string() }),
+      500: z.object({ error: z.string() })
+    },
+    query: QueryStringSchema,
+    summary: 'Execute semantic query via query string'
   },
   getMeta: {
     method: 'GET' as const,

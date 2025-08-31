@@ -187,4 +187,31 @@ describe('ts-rest Adapter', () => {
     expect(data.error).toContain('Validation failed - measures.0:')
     expect(data.error).toContain('expected string, received number')
   })
+
+  it('should handle GET requests with query string', async () => {
+    const query = {
+      measures: ['Employees.count'],
+      dimensions: ['Employees.name']
+    }
+    
+    const response = await request(app)
+      .get(`/cubejs-api/v1/load?query=${encodeURIComponent(JSON.stringify(query))}`)
+      .expect(200)
+    
+    const data = response.body
+    expect(data.results).toBeDefined()
+    expect(data.results[0].data).toBeDefined()
+    expect(Array.isArray(data.results[0].data)).toBe(true)
+    expect(data.results[0].annotation).toBeDefined()
+    expect(data.pivotQuery).toBeDefined()
+  })
+
+  it('should handle invalid JSON in query string', async () => {
+    const response = await request(app)
+      .get('/cubejs-api/v1/load?query=invalid-json')
+      .expect(400)
+    
+    const data = response.body
+    expect(data.error).toBe('Validation failed - query: Invalid JSON in query parameter')
+  })
 })
