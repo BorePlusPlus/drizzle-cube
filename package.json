@@ -234,6 +234,8 @@
     "zod": "^4.0.0"
   },
   "dependencies": {
+    "@ts-rest/core": "3.53.0-rc.1",
+    "@ts-rest/express": "3.53.0-rc.1",
     "@tanstack/react-query": "^5.85.5",
     "@types/dagre": "^0.7.53",
     "dagre": "^0.8.5",

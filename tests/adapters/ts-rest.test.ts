@@ -1,0 +1,64 @@
+import { describe, it, expect, beforeAll, afterAll } from 'vitest'
+import express, { Express } from 'express'
+import request from 'supertest'
+import { createTsRestCubeRouter } from '../../src/adapters/ts-rest'
+import { 
+  createTestSemanticLayer,
+  getTestSchema,
+  getTestDatabaseType
+} from '../helpers/test-database'
+import { testSecurityContexts } from '../helpers/enhanced-test-data'
+import { createTestCubesForCurrentDatabase } from '../helpers/test-cubes'
+
+describe('ts-rest Adapter', () => {
+  let app: Express
+  let closeFn: (() => void) | null = null
+  let semanticLayerFn
+  let drizzleDb
+  let dynamicEmployeesCube
+  let currentSchema
+
+  // Mock security context extractor
+  const mockGetSecurityContext = async () => testSecurityContexts.org1
+  
+  // Helper function to create router options with correct schema and engine type
+  const createRouterOptions = (customOptions = {}) => ({
+    cubes: [dynamicEmployeesCube],
+    drizzle: drizzleDb,
+    schema: currentSchema,
+    extractSecurityContext: mockGetSecurityContext,
+    engineType: getTestDatabaseType() as 'postgres' | 'mysql' | 'sqlite',
+    ...customOptions
+  })
+
+  beforeAll(async () => {
+    const { semanticLayer, db, close } = await createTestSemanticLayer()
+    closeFn = close
+    semanticLayerFn = semanticLayer
+    drizzleDb = db
+    
+    // Get the correct schema for the current database type
+    const { schema } = await getTestSchema()
+    currentSchema = schema
+    
+    // Use dynamic cube creation to ensure correct schema for current database type
+    const { testEmployeesCube: dynamicCube } = await createTestCubesForCurrentDatabase()
+    dynamicEmployeesCube = dynamicCube
+    semanticLayerFn.registerCube(dynamicEmployeesCube)
+    
+    app = express()
+    const cubeRouter = createTsRestCubeRouter(createRouterOptions())
+    app.use('/', cubeRouter)
+  })
+
+  afterAll(() => {
+    if (closeFn) {
+      closeFn()
+      closeFn = null
+    }
+  })
+
+  it('should create cube routes', () => {
+    expect(app).toBeDefined()
+  })
+})
