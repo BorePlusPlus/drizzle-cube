@@ -9,18 +9,38 @@ const c = initContract()
 
 /**
  * Minimal Zod schema for SemanticQuery - only what our current tests use
- * Uses union types to ensure at least one measure or dimension is specified at compile-time
+ * Uses superRefine for custom validation with clean error messages, then pipes to union for type semantics
  */
-export const SemanticQuerySchema = z.union([
-  z.object({
-    measures: z.array(z.string()).min(1),
-    dimensions: z.array(z.string()).optional()
-  }),
-  z.object({
+const BaseSemanticQuery = z
+  .object({
     measures: z.array(z.string()).optional(),
-    dimensions: z.array(z.string()).min(1)
+    dimensions: z.array(z.string()).optional()
   })
-])
+  .superRefine((val, ctx) => {
+    const hasMeasures = Array.isArray(val.measures) && val.measures.length > 0
+    const hasDimensions = Array.isArray(val.dimensions) && val.dimensions.length > 0
+
+    if (!hasMeasures && !hasDimensions) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        message: "Query must reference at least one cube",
+        path: [] // root-level
+      })
+    }
+  })
+
+export const SemanticQuerySchema = BaseSemanticQuery.pipe(
+  z.union([
+    z.object({
+      measures: z.array(z.string()).min(1),
+      dimensions: z.array(z.string()).optional()
+    }),
+    z.object({
+      measures: z.array(z.string()).optional(),
+      dimensions: z.array(z.string()).min(1)
+    })
+  ])
+)
 
 /**
  * Response schema - only the parts our current tests check

@@ -17,6 +17,7 @@ import type { BetterSQLite3Database } from 'drizzle-orm/better-sqlite3'
 import { formatCubeResponse, formatMetaResponse, formatSqlResponse } from '../utils'
 import { cubeApiContract } from './contract'
 
+
 export interface TsRestAdapterOptions<TSchema extends Record<string, unknown> = Record<string, unknown>> {
   cubes: Cube[]
   drizzle: PostgresJsDatabase<TSchema> | MySql2Database<TSchema> | BetterSQLite3Database<TSchema> | DrizzleDatabase
@@ -145,7 +146,54 @@ export function createTsRestCubeRouter<TSchema extends Record<string, unknown> =
   })
   
   // Apply ts-rest router to Express router (with automatic Zod validation)
-  createExpressEndpoints(cubeApiContract, tsRestRouter, router)
+  createExpressEndpoints(cubeApiContract, tsRestRouter, router, {
+    requestValidationErrorHandler: (err, _req, res, _next) => {
+      // Handle ts-rest validation errors - extract the actual validation error
+      let validationError: unknown = err
+      
+      // Check if error has body property (body validation errors)
+      if (err && typeof err === 'object' && 'body' in err) {
+        validationError = err.body
+      }
+      
+      // Type guard to check if it's a Zod-like validation error
+      if (!validationError || typeof validationError !== 'object') {
+        return res.status(400).json({
+          error: 'Validation failed'
+        })
+      }
+      
+      const errorObj = validationError as Record<string, unknown>
+      const issues = Array.isArray(errorObj.issues) ? errorObj.issues : []
+      
+      // Get the first issue for the error message
+      const firstIssue = issues[0]
+      if (!firstIssue || typeof firstIssue !== 'object') {
+        return res.status(400).json({
+          error: 'Validation failed'
+        })
+      }
+      
+      const issue = firstIssue as Record<string, unknown>
+      
+      // Extract path and message from the issue
+      const path = Array.isArray(issue.path) ? issue.path : []
+      const message = typeof issue.message === 'string' ? issue.message : 'Invalid input'
+      
+      // For root-level custom validation (empty query), return the message directly
+      if (path.length === 0 && issue.code === 'custom') {
+        return res.status(400).json({
+          error: message
+        })
+      }
+      
+      // For field-level validation errors, include field context
+      const fieldName = path.join('.') || 'query'
+      return res.status(400).json({
+        error: `Validation failed: ${fieldName} - ${message}`
+      })
+    }
+  })
   
   return router
 }
