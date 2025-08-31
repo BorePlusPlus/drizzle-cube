@@ -2,16 +2,20 @@
  * ts-rest adapter for Drizzle Cube - Minimal implementation
  */
 
-import { Router, Request, Response } from 'express'
+import express, { Router, Request, Response } from 'express'
+import { createExpressEndpoints, initServer } from '@ts-rest/express'
 import type { CorsOptions } from 'cors'
 import type { 
   Cube,
   SecurityContext,
   DrizzleDatabase
 } from '../../server'
+import { SemanticLayerCompiler } from '../../server'
 import type { PostgresJsDatabase } from 'drizzle-orm/postgres-js'
 import type { MySql2Database } from 'drizzle-orm/mysql2'
 import type { BetterSQLite3Database } from 'drizzle-orm/better-sqlite3'
+import { formatCubeResponse } from '../utils'
+import { cubeApiContract } from './contract'
 
 export interface TsRestAdapterOptions<TSchema extends Record<string, unknown> = Record<string, unknown>> {
   cubes: Cube[]
@@ -30,13 +34,69 @@ export interface TsRestAdapterOptions<TSchema extends Record<string, unknown> = 
 export function createTsRestCubeRouter<TSchema extends Record<string, unknown> = Record<string, unknown>>(
   options: TsRestAdapterOptions<TSchema>
 ): Router {
+  const { 
+    cubes,
+    drizzle,
+    schema,
+    extractSecurityContext,
+    engineType
+  } = options
+
   const router = Router()
   
-  // Minimal implementation - validate that we received the options
-  if (!options.cubes || !options.drizzle || !options.extractSecurityContext) {
+  // Validate required options
+  if (!cubes || !drizzle || !extractSecurityContext) {
     throw new Error('Missing required options')
   }
   
-  // Just return an empty router for now
+  // Add JSON body parser middleware
+  router.use(express.json())
+  
+  // Create semantic layer and register cubes
+  const semanticLayer = new SemanticLayerCompiler({
+    drizzle,
+    schema,
+    engineType
+  })
+  
+  // Register all provided cubes
+  cubes.forEach(cube => {
+    semanticLayer.registerCube(cube)
+  })
+  
+  // Initialize ts-rest server
+  const s = initServer()
+  
+  // Create ts-rest router with Zod validation
+  const tsRestRouter = s.router(cubeApiContract, {
+    executeQuery: async ({ body: query, req, res }) => {
+      try {
+        // Extract security context using user-provided function
+        const securityContext = await extractSecurityContext(req, res)
+        
+        // Execute multi-cube query
+        const result = await semanticLayer.executeMultiCubeQuery(query, securityContext)
+        
+        // Return in official Cube.js format using shared utility
+        return {
+          status: 200,
+          body: formatCubeResponse(query, result, semanticLayer)
+        }
+        
+      } catch (error) {
+        console.error('Query execution error:', error)
+        return {
+          status: 500,
+          body: {
+            error: error instanceof Error ? error.message : 'Query execution failed'
+          }
+        }
+      }
+    }
+  })
+  
+  // Apply ts-rest router to Express router (with automatic Zod validation)
+  createExpressEndpoints(cubeApiContract, tsRestRouter, router)
+  
   return router
 }

@@ -61,4 +61,21 @@ describe('ts-rest Adapter', () => {
   it('should create cube routes', () => {
     expect(app).toBeDefined()
   })
+
+  it('should handle POST /cubejs-api/v1/load', async () => {
+    const response = await request(app)
+      .post('/cubejs-api/v1/load')
+      .send({
+        measures: ['Employees.count'],
+        dimensions: ['Employees.name']
+      })
+      .expect(200)
+    
+    const data = response.body
+    expect(data.results).toBeDefined()
+    expect(data.results[0].data).toBeDefined()
+    expect(Array.isArray(data.results[0].data)).toBe(true)
+    expect(data.results[0].annotation).toBeDefined()
+    expect(data.pivotQuery).toBeDefined()
+  })
 })
