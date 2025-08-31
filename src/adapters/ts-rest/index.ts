@@ -119,17 +119,8 @@ export function createTsRestCubeRouter<TSchema extends Record<string, unknown> =
         // Extract security context using user-provided function
         const securityContext = await extractSecurityContext(req, res)
         
-        // For SQL generation, we need at least one cube referenced
-        const firstMember = query.measures?.[0] || query.dimensions?.[0]
-        if (!firstMember) {
-          return {
-            status: 400,
-            body: {
-              error: 'No measures or dimensions specified'
-            }
-          }
-        }
-        
+        // Get first member (validation ensures at least one exists)
+        const firstMember = query.measures?.[0] || query.dimensions?.[0]!
         const cubeName = firstMember.split('.')[0]
         
         // Generate SQL using the semantic layer compiler

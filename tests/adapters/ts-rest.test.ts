@@ -104,4 +104,65 @@ describe('ts-rest Adapter', () => {
     expect(typeof data.sql).toBe('string')
     expect(data.params).toBeDefined()
   })
+
+  it('should validate that queries require measures or dimensions', async () => {
+    const response = await request(app)
+      .post('/cubejs-api/v1/sql')
+      .send({})
+      .expect(400)
+    
+    const data = response.body
+    expect(data.name).toBe('ValidationError')
+    expect(data.issues).toBeDefined()
+    expect(data.issues[0].message).toBe('Invalid input')
+  })
+
+  it('should validate load endpoint queries require measures or dimensions', async () => {
+    const response = await request(app)
+      .post('/cubejs-api/v1/load')
+      .send({})
+      .expect(400)
+    
+    const data = response.body
+    expect(data.name).toBe('ValidationError')
+    expect(data.issues).toBeDefined()
+    expect(data.issues[0].message).toBe('Invalid input')
+  })
+
+  it('should accept queries with only measures', async () => {
+    const response = await request(app)
+      .post('/cubejs-api/v1/load')
+      .send({
+        measures: ['Employees.count']
+      })
+      .expect(200)
+    
+    const data = response.body
+    expect(data.results).toBeDefined()
+  })
+
+  it('should accept queries with only dimensions', async () => {
+    const response = await request(app)
+      .post('/cubejs-api/v1/load')
+      .send({
+        dimensions: ['Employees.name']
+      })
+      .expect(200)
+    
+    const data = response.body
+    expect(data.results).toBeDefined()
+  })
+
+  it('should accept queries with both measures and dimensions', async () => {
+    const response = await request(app)
+      .post('/cubejs-api/v1/load')
+      .send({
+        measures: ['Employees.count'],
+        dimensions: ['Employees.name']
+      })
+      .expect(200)
+    
+    const data = response.body
+    expect(data.results).toBeDefined()
+  })
 })

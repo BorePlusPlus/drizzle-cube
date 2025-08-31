@@ -9,11 +9,18 @@ const c = initContract()
 
 /**
  * Minimal Zod schema for SemanticQuery - only what our current tests use
+ * Uses union types to ensure at least one measure or dimension is specified at compile-time
  */
-export const SemanticQuerySchema = z.object({
-  measures: z.array(z.string()).optional(),
-  dimensions: z.array(z.string()).optional()
-})
+export const SemanticQuerySchema = z.union([
+  z.object({
+    measures: z.array(z.string()).min(1),
+    dimensions: z.array(z.string()).optional()
+  }),
+  z.object({
+    measures: z.array(z.string()).optional(),
+    dimensions: z.array(z.string()).min(1)
+  })
+])
 
 /**
  * Response schema - only the parts our current tests check
