@@ -36,6 +36,14 @@ export const MetaResponseSchema = z.object({
 })
 
 /**
+ * SQL response schema - only the parts our current tests check
+ */
+export const SqlResponseSchema = z.object({
+  sql: z.string(),
+  params: z.unknown()
+})
+
+/**
  * API contract for drizzle-cube - minimal for current tests
  */
 export const cubeApiContract = c.router({
@@ -57,5 +65,15 @@ export const cubeApiContract = c.router({
       500: z.object({ error: z.string() })
     },
     summary: 'Get cube metadata'
+  },
+  getSql: {
+    method: 'POST' as const,
+    path: '/cubejs-api/v1/sql',
+    responses: {
+      200: SqlResponseSchema,
+      500: z.object({ error: z.string() })
+    },
+    body: SemanticQuerySchema,
+    summary: 'Generate SQL without executing query'
   }
 })

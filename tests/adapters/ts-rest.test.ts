@@ -89,4 +89,19 @@ describe('ts-rest Adapter', () => {
     expect(Array.isArray(data.cubes)).toBe(true)
     expect(data.cubes[0].name).toBe('Employees')
   })
+
+  it('should handle POST /cubejs-api/v1/sql', async () => {
+    const response = await request(app)
+      .post('/cubejs-api/v1/sql')
+      .send({
+        measures: ['Employees.count'],
+        dimensions: ['Employees.name']
+      })
+      .expect(200)
+    
+    const data = response.body
+    expect(data.sql).toBeDefined()
+    expect(typeof data.sql).toBe('string')
+    expect(data.params).toBeDefined()
+  })
 })

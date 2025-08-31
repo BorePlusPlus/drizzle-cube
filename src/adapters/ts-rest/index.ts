@@ -14,7 +14,7 @@ import { SemanticLayerCompiler } from '../../server'
 import type { PostgresJsDatabase } from 'drizzle-orm/postgres-js'
 import type { MySql2Database } from 'drizzle-orm/mysql2'
 import type { BetterSQLite3Database } from 'drizzle-orm/better-sqlite3'
-import { formatCubeResponse, formatMetaResponse } from '../utils'
+import { formatCubeResponse, formatMetaResponse, formatSqlResponse } from '../utils'
 import { cubeApiContract } from './contract'
 
 export interface TsRestAdapterOptions<TSchema extends Record<string, unknown> = Record<string, unknown>> {
@@ -110,6 +110,43 @@ export function createTsRestCubeRouter<TSchema extends Record<string, unknown> =
           status: 500,
           body: {
             error: error instanceof Error ? error.message : 'Failed to fetch metadata'
+          }
+        }
+      }
+    },
+    getSql: async ({ body: query, req, res }) => {
+      try {
+        // Extract security context using user-provided function
+        const securityContext = await extractSecurityContext(req, res)
+        
+        // For SQL generation, we need at least one cube referenced
+        const firstMember = query.measures?.[0] || query.dimensions?.[0]
+        if (!firstMember) {
+          return {
+            status: 400,
+            body: {
+              error: 'No measures or dimensions specified'
+            }
+          }
+        }
+        
+        const cubeName = firstMember.split('.')[0]
+        
+        // Generate SQL using the semantic layer compiler
+        const sqlResult = await semanticLayer.generateSQL(cubeName, query, securityContext)
+        
+        // Return in Cube.js format using shared utility
+        return {
+          status: 200,
+          body: formatSqlResponse(query, sqlResult)
+        }
+        
+      } catch (error) {
+        console.error('SQL generation error:', error)
+        return {
+          status: 500,
+          body: {
+            error: error instanceof Error ? error.message : 'SQL generation failed'
           }
         }
       }
